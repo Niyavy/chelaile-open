@@ -15,8 +15,8 @@ if [ ! -f "$PLATFORM" ]; then
   PLATFORM="$(ls -d "$SDK"/platforms/android-*/android.jar 2>/dev/null | sort -V | tail -1)"
 fi
 OUT="build"
-VERSION_NAME="0.6.1"
-VERSION_CODE="9"
+VERSION_NAME="0.7.0"
+VERSION_CODE="10"
 
 if [ ! -x "$BT/aapt2" ]; then
   echo "找不到 Android SDK：$SDK（需要 build-tools 与 platforms;android-34）" >&2
