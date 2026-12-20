@@ -1,10 +1,14 @@
 package org.chelaileopen.app;
 
 import android.app.Activity;
+import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowInsetsController;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -28,24 +32,58 @@ public class MainActivity extends Activity {
     private LinearLayout nav;
     private final List<Screen> stack = new ArrayList<>();
     private int currentTab = 0;
+    private int headerTopInset = 0;
     private final TextView[] tabViews = new TextView[4];
+
+    /** 状态栏高度（px），用于顶栏内边距补偿 */
+    private int statusBarHeight() {
+        int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
+        return id > 0 ? getResources().getDimensionPixelSize(id) : 0;
+    }
+
+    /** 导航栏高度（px），用于底部导航避让手势条 */
+    private int navBarHeight() {
+        int id = getResources().getIdentifier("navigation_bar_height", "dimen", "android");
+        return id > 0 ? getResources().getDimensionPixelSize(id) : 0;
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         App app = App.get(this);
         Ui.configure(app.lightMode(), app.fontScale());
-        getWindow().setStatusBarColor(Ui.BG);
-        getWindow().setNavigationBarColor(Ui.SURFACE);
-        int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE;
-        if (Ui.isLight()) {
-            flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-        }
-        getWindow().getDecorView().setSystemUiVisibility(flags);
+        applySystemBars(app);
         buildLayout();
         LocationHelper.attach(this);
         int tab = savedInstanceState == null ? 0 : savedInstanceState.getInt("tab", 0);
         switchTab(Math.max(0, Math.min(3, tab)));
+    }
+
+    /** 沉浸式状态栏：内容延伸到状态栏下方，状态栏透明（参考 Nexio 的 enableEdgeToEdge） */
+    private void applySystemBars(App app) {
+        Window w = getWindow();
+        boolean light = app.lightMode();
+        if (Build.VERSION.SDK_INT >= 30) {
+            // API 30+：edge-to-edge + 透明系统栏 + 亮色图标控制
+            w.setDecorFitsSystemWindows(false);
+            WindowInsetsController c = w.getInsetsController();
+            if (c != null) {
+                int appear = light
+                        ? WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        : 0;
+                c.setSystemBarsAppearance(appear, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS);
+            }
+            w.setStatusBarColor(Color.TRANSPARENT);
+            w.setNavigationBarColor(Ui.SURFACE);
+        } else {
+            w.setStatusBarColor(Ui.BG);
+            w.setNavigationBarColor(Ui.SURFACE);
+            int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;
+            if (light) {
+                flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            }
+            w.getDecorView().setSystemUiVisibility(flags);
+        }
     }
 
     @Override
@@ -57,12 +95,16 @@ public class MainActivity extends Activity {
     private void buildLayout() {
         LinearLayout root = Ui.column(this);
         root.setBackgroundColor(Ui.BG);
-        root.setFitsSystemWindows(true);
+
+        // 内容从屏幕最顶开始（沉浸式），顶栏自己让出状态栏高度
+        int statusBarH = statusBarHeight();
+        final int baseTop = Ui.dp(this, 10);
+        headerTopInset = baseTop + statusBarH;
 
         // 顶栏
         LinearLayout header = Ui.row(this);
         header.setBackgroundColor(Ui.SURFACE);
-        header.setPadding(Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10));
+        header.setPadding(Ui.dp(this, 8), headerTopInset, Ui.dp(this, 12), Ui.dp(this, 10));
         backView = Ui.text(this, "‹", 30, Ui.TEXT, false);
         backView.setGravity(Gravity.CENTER);
         backView.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 8), Ui.dp(this, 2));
@@ -83,7 +125,8 @@ public class MainActivity extends Activity {
         // 底部导航
         nav = Ui.row(this);
         nav.setBackgroundColor(Ui.SURFACE);
-        nav.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
+        int navBottom = navBarHeight();
+        nav.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4) + navBottom);
         String[] labels = {"附近", "搜索", "关注", "设置"};
         String[] icons = {"◎", "⌕", "★", "⚙"};
         for (int i = 0; i < labels.length; i++) {
