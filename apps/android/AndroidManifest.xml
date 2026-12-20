@@ -46,5 +46,14 @@
                 <action android:name="org.chelaileopen.app.action.ISLAND_DISMISS" />
             </intent-filter>
         </receiver>
+
+        <!-- Shizuku：可选增强（未安装 Shizuku 时自动降级为普通 notify） -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="org.chelaileopen.app.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
     </application>
 </manifest>
