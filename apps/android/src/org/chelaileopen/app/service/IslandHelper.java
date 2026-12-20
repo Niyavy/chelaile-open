@@ -102,7 +102,8 @@ public final class IslandHelper {
     }
 
     public static boolean isBypassEnabled(Context ctx) {
-        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_BYPASS, true);
+        SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        return p.getBoolean(KEY_BYPASS, true);
     }
 
     public static void setBypassEnabled(Context ctx, boolean enabled) {
