@@ -47,13 +47,8 @@
             </intent-filter>
         </receiver>
 
-        <!-- Shizuku：可选增强（未安装 Shizuku 时自动降级为普通 notify） -->
-        <provider
-            android:name="rikka.shizuku.ShizukuProvider"
-            android:authorities="org.chelaileopen.app.shizuku"
-            android:multiprocess="false"
-            android:enabled="true"
-            android:exported="true"
-            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+        <!-- 注意：不要注册 rikka.shizuku.ShizukuProvider。
+             本工程不引入 Shizuku SDK，只用反射；注册它会让系统安装 provider 时抛
+             ClassNotFoundException，应用启动即闪退。 -->
     </application>
 </manifest>
