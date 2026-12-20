@@ -28,8 +28,8 @@ import java.util.concurrent.atomic.AtomicLong;
  *   miui.focus.pics   → 图标 Bundle（放 miui.focus.pics 子 Bundle 里）
  * 系统识别后就会把这条通知显示成超级岛 / 焦点通知。
  *
- * Shizuku 是可选的增强（见 IslandBypass）：发前临时断 XMSF 网络再发，
- * 与 Nexio 的 withShizukuBypass 等价；没有授权且无 Root 时直接 notify。
+ * 增强通道（IslandBypass）：发前临时断 XMSF 网络再发，与 Nexio 的 withShizukuBypass 等价；
+ * Root 优先，Shizuku 可选；都没有时直接 notify。
  */
 public final class IslandHelper {
     private IslandHelper() {
@@ -89,13 +89,14 @@ public final class IslandHelper {
         nm.createNotificationChannel(ch);
     }
 
-    /** Shizuku/Root 增强状态文字（设置页用） */
+    /** 增强通道状态文字（设置页用） */
     public static String bypassStatusText() {
+        if (IslandBypass.rootAvailable()) return "Root 通道（可用）";
         int st = IslandBypass.state();
-        if (st == IslandBypass.STATE_AUTHORIZED) return "已授权";
-        if (st == IslandBypass.STATE_RUNNING) return "在运行，未授权";
-        if (IslandBypass.rootAvailable()) return "未授权（使用 Root 通道）";
-        return "未安装或未启动";
+        if (st == IslandBypass.STATE_AUTHORIZED) return "Shizuku 已授权";
+        if (st == IslandBypass.STATE_RUNNING) return "Shizuku 在运行但未授权";
+        if (IslandBypass.shizukuInstalled()) return "未检测到 Root，且 Shizuku 版本不兼容（需 Root 或官方版）";
+        return "未检测到 Root 或 Shizuku";
     }
 
     public static boolean isBypassAvailable() {
@@ -116,7 +117,7 @@ public final class IslandHelper {
     }
 
     /**
-     * 发送一条超级岛到站提醒（同步）。无 Shizuku 且无 Root 时等价于普通 notify。
+     * 发送一条超级岛到站提醒（同步）。无 Root 且无 Shizuku 时等价于普通 notify。
      *
      * @param whenMillis 倒计时目标时刻（毫秒时间戳）；<=0 表示不显示倒计时
      * @param actionTitle 展开态动作按钮文案（如「停止提醒」），null 则不显示按钮
@@ -331,7 +332,7 @@ public final class IslandHelper {
     }
 
     /**
-     * 发通知：有 Shizuku 授权或 Root 就临时断 XMSF 网络再发（Nexio 的 withShizukuBypass），否则直接 notify。
+     * 发通知：有增强通道就临时断 XMSF 网络再发（Nexio 的 withShizukuBypass），否则直接 notify。
      * 关闭 bypass（prefs: island_bypass=false）时总是直接发，方便对比测试。
      */
     private static void send(Context ctx, int id, Notification n) {
