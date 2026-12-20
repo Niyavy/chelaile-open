@@ -1,6 +1,7 @@
 package org.chelaileopen.app.ui;
 
 import android.app.AlertDialog;
+import android.os.Build;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
@@ -15,6 +16,7 @@ import android.widget.TextView;
 
 import org.chelaileopen.app.MainActivity;
 import org.chelaileopen.app.core.Models;
+import org.chelaileopen.app.service.IslandHelper;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -106,9 +108,34 @@ public class SettingsScreen extends Screen {
         root.addView(historyCard);
         root.addView(Ui.space(host, 10));
 
+        LinearLayout islandCard = Ui.card(host);
+        islandCard.addView(Ui.text(host, "到站提醒样式", 15, Ui.TEXT, true));
+        String islandState = IslandHelper.isSupported()
+                ? "本机支持小米超级岛：到站提醒会以超级岛卡片展示；不支持或系统拒收时仍走普通通知。"
+                : "本机未检测到超级岛（persist.sys.feature.island≠1）：到站提醒走普通通知。";
+        TextView islandValue = Ui.text(host, islandState, 12, Ui.MUTED, false);
+        LinearLayout.LayoutParams ilp = Ui.matchWrap();
+        ilp.topMargin = Ui.dp(host, 4);
+        islandCard.addView(islandValue, ilp);
+        TextView islandTest = Ui.button(host, "发送测试超级岛", Ui.SURFACE2, Ui.ACCENT, v -> {
+            if (Build.VERSION.SDK_INT >= 33
+                    && host.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                host.requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 14);
+                return;
+            }
+            IslandHelper.sendTestNotification(host);
+            toast("已发送测试超级岛（约 70 秒后到站）");
+        });
+        LinearLayout.LayoutParams itlp = Ui.matchWrap();
+        itlp.topMargin = Ui.dp(host, 10);
+        islandCard.addView(islandTest, itlp);
+        root.addView(islandCard);
+        root.addView(Ui.space(host, 10));
+
         LinearLayout about = Ui.card(host);
         about.addView(Ui.text(host, "关于", 15, Ui.TEXT, true));
-        TextView body = Ui.text(host, "车来了 Open 0.3.0\n"
+        TextView body = Ui.text(host, "车来了 Open 0.4.0\n"
                 + "一个开源的公交到站客户端，复刻自车来了 Android 版 7.6.8 的公开 H5 接口。\n\n"
                 + "· 数据来源：web.chelaile.net.cn 的公开接口，版权归原公司所有\n"
                 + "· 本项目仅用于学习与研究，不与官方关联，请勿商用\n"
@@ -119,7 +146,7 @@ public class SettingsScreen extends Screen {
         about.addView(body, blp);
         root.addView(about);
 
-        TextView version = Ui.text(host, "version 0.3.0 · build 5", 11, Ui.FAINT, false);
+        TextView version = Ui.text(host, "version 0.4.0 · build 6", 11, Ui.FAINT, false);
         version.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams vlp = Ui.matchWrap();
         vlp.topMargin = Ui.dp(host, 16);
