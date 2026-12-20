@@ -4,11 +4,19 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/android-sdk}}"
+# CI 上 setup-android 安装的 SDK 可能不在默认路径，兜底再找一次
+if [ ! -d "$SDK/build-tools" ] && [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME/build-tools" ]; then
+  SDK="$ANDROID_HOME"
+fi
 BT="$(ls -d "$SDK"/build-tools/* 2>/dev/null | sort -V | tail -1)"
 PLATFORM="$SDK/platforms/android-34/android.jar"
+# 只装了别的平台时，退回到可用的最高 android-XX
+if [ ! -f "$PLATFORM" ]; then
+  PLATFORM="$(ls -d "$SDK"/platforms/android-*/android.jar 2>/dev/null | sort -V | tail -1)"
+fi
 OUT="build"
-VERSION_NAME="0.3.0"
-VERSION_CODE="5"
+VERSION_NAME="0.4.0"
+VERSION_CODE="6"
 
 if [ ! -x "$BT/aapt2" ]; then
   echo "找不到 Android SDK：$SDK（需要 build-tools 与 platforms;android-34）" >&2
