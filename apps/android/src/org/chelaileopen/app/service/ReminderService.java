@@ -18,8 +18,6 @@ import org.chelaileopen.app.R;
 import org.chelaileopen.app.core.Api;
 import org.chelaileopen.app.core.Models;
 
-import java.text.SimpleDateFormat;
-import java.util.Date;
 import java.util.Locale;
 
 /**
@@ -158,7 +156,11 @@ public class ReminderService extends Service {
                 }
             }
         }, "reminder-loop");
-        worker.start();
+        startLoopInner(worker);
+    }
+
+    private void startLoopInner(Thread t) {
+        t.start();
     }
 
     private boolean checkAndAlert(Models.Detail detail) {
@@ -187,14 +189,17 @@ public class ReminderService extends Service {
     private void alert(String text, Models.Bus bus, int left) {
         boolean alight = KIND_ALIGHT.equals(kind);
         String title = lineName + (alight ? " 下车提醒" : " 到站提醒");
-        // 超级岛到站提醒：倒计时目标 = 现在 + 按站数和距离估的到站时间
-        long when = System.currentTimeMillis() + (left > 0 ? left * 120_000L : 60_000L);
-        String clock = new SimpleDateFormat("HH:mm", Locale.ROOT).format(new Date(when));
+        // 不做假倒计时：公交到站时间无法精准预测，倒计时走到 0 反而误导。
+        // 只用实时站数（还有 N 站）+ 车辆距目标站的实时米数（有则显示）。
+        long when = 0L;
         String right = left > 0 ? "还有 " + left + " 站" : "即将到站";
         String hintTitle = left > 0 ? left + " 站后到站" : "车辆已到站";
-        String hintContent = "预计 " + clock;
+        // 车辆距离目标站的实时米数（distanceToSc 是离目标站的距离，实时数据）
+        String hintContent = bus.distanceToSc > 0
+                ? String.format(Locale.US, "距站约 %.0f 米", bus.distanceToSc)
+                : "";
         String hintSub = stationName + (alight ? " · 准备下车" : " · 准备上车");
-        String hintSub2 = "约 " + (left > 0 ? left * 2 : 1) + " 分钟";
+        String hintSub2 = "";
         IslandHelper.notifyArrival(this, IslandHelper.ID_ARRIVAL,
                 title, text,
                 lineName, right,
@@ -202,7 +207,7 @@ public class ReminderService extends Service {
                 hintSub, hintSub2,
                 when,
                 "停止提醒");
-        // 兜底：未授权 Shizuku 时额外补一条普通提醒（协议通知可能被系统拦截不上岛）
+        // 兜底：没有可用增强通道（Root/Shizuku）时额外补一条普通提醒（协议通知可能被系统拦截不上岛）
         if (IslandHelper.isSupported() && !IslandHelper.isBypassAvailable()) {
             alertPlain(title, text);
         }
