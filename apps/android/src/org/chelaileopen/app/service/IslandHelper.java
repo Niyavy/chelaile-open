@@ -25,11 +25,11 @@ import java.util.concurrent.atomic.AtomicLong;
  *
  * 超级岛不是特殊 API：只是在普通通知的 extras 里写入
  *   miui.focus.param  → 符合 HyperOS 协议的 param_v2 JSON
- *   miui.focus.pics   → 图标 Bundle
+ *   miui.focus.pics   → 图标 Bundle（放 miui.focus.pics 子 Bundle 里）
  * 系统识别后就会把这条通知显示成超级岛 / 焦点通知。
  *
- * Shizuku 是可选的必要条件增强（见 IslandBypass）：发前临时断 XMSF 网络再发，
- * 与 Nexio 的 withShizukuBypass 等价；没有授权时直接 notify。
+ * Shizuku 是可选的增强（见 IslandBypass）：发前临时断 XMSF 网络再发，
+ * 与 Nexio 的 withShizukuBypass 等价；没有授权且无 Root 时直接 notify。
  */
 public final class IslandHelper {
     private IslandHelper() {
@@ -89,16 +89,17 @@ public final class IslandHelper {
         nm.createNotificationChannel(ch);
     }
 
-    /** Shizuku 增强状态文字（设置页用） */
+    /** Shizuku/Root 增强状态文字（设置页用） */
     public static String bypassStatusText() {
         int st = IslandBypass.state();
         if (st == IslandBypass.STATE_AUTHORIZED) return "已授权";
         if (st == IslandBypass.STATE_RUNNING) return "在运行，未授权";
+        if (IslandBypass.rootAvailable()) return "未授权（使用 Root 通道）";
         return "未安装或未启动";
     }
 
     public static boolean isBypassAvailable() {
-        return IslandBypass.isAvailable();
+        return IslandBypass.canBypass();
     }
 
     public static boolean isBypassEnabled(Context ctx) {
@@ -115,7 +116,7 @@ public final class IslandHelper {
     }
 
     /**
-     * 发送一条超级岛到站提醒（同步）。无 Shizuku 时等价于普通 notify。
+     * 发送一条超级岛到站提醒（同步）。无 Shizuku 且无 Root 时等价于普通 notify。
      *
      * @param whenMillis 倒计时目标时刻（毫秒时间戳）；<=0 表示不显示倒计时
      * @param actionTitle 展开态动作按钮文案（如「停止提醒」），null 则不显示按钮
@@ -158,13 +159,16 @@ public final class IslandHelper {
             String params = buildArrivalParams(ctx, title, content, islandLeft, islandRight,
                     hintTitle, hintContent, hintSubTitle, hintSubContent, whenMillis, actionTitle);
             if (params != null) {
+                // 与 Nexio 一致：图标放在 miui.focus.pics 子 Bundle 里，不是直接平铺进 extras
                 Bundle pics = new Bundle();
                 Icon icon = Icon.createWithResource(ctx, R.drawable.ic_stat_bus);
                 pics.putParcelable("miui.focus.pic_app_icon", icon);
                 pics.putParcelable("miui.focus.pic_app_icon_dark", icon);
                 pics.putParcelable("miui.focus.pic_small", icon);
                 pics.putParcelable("miui.focus.pic_small_dark", icon);
-                b.addExtras(pics);
+                Bundle wrap = new Bundle();
+                wrap.putBundle("miui.focus.pics", pics);
+                b.addExtras(wrap);
                 Notification n = b.build();
                 n.extras.putString("miui.focus.param", params);
                 send(ctx, notificationId, n);
@@ -327,11 +331,11 @@ public final class IslandHelper {
     }
 
     /**
-     * 发通知：有 Shizuku 授权就临时断 XMSF 网络再发（Nexio 的 withShizukuBypass），否则直接 notify。
+     * 发通知：有 Shizuku 授权或 Root 就临时断 XMSF 网络再发（Nexio 的 withShizukuBypass），否则直接 notify。
      * 关闭 bypass（prefs: island_bypass=false）时总是直接发，方便对比测试。
      */
     private static void send(Context ctx, int id, Notification n) {
-        if (isBypassEnabled(ctx) && IslandBypass.isAvailable()) {
+        if (isBypassEnabled(ctx) && IslandBypass.canBypass()) {
             boolean ok = IslandBypass.toggleXmsf(ctx, false);
             IslandLog.d("send id=" + id + " xmsfOff=" + ok);
             if (ok) {
