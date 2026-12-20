@@ -187,7 +187,7 @@ public class ReminderService extends Service {
     private void alert(String text, Models.Bus bus, int left) {
         boolean alight = KIND_ALIGHT.equals(kind);
         String title = lineName + (alight ? " 下车提醒" : " 到站提醒");
-        // 超级岛到站提醒：倒计时目标 = 现在 + 按站数/距离估的到站时间
+        // 超级岛到站提醒：倒计时目标 = 现在 + 按站数和距离估的到站时间
         long when = System.currentTimeMillis() + (left > 0 ? left * 120_000L : 60_000L);
         String clock = new SimpleDateFormat("HH:mm", Locale.ROOT).format(new Date(when));
         String right = left > 0 ? "还有 " + left + " 站" : "即将到站";
@@ -195,7 +195,6 @@ public class ReminderService extends Service {
         String hintContent = "预计 " + clock;
         String hintSub = stationName + (alight ? " · 准备下车" : " · 准备上车");
         String hintSub2 = "约 " + (left > 0 ? left * 2 : 1) + " 分钟";
-        // 超级岛卡片只挂 2 分钟，到点自动由系统收起（islandTimeout=120 由下面的定时器清理）
         IslandHelper.notifyArrival(this, IslandHelper.ID_ARRIVAL,
                 title, text,
                 lineName, right,
@@ -203,8 +202,8 @@ public class ReminderService extends Service {
                 hintSub, hintSub2,
                 when,
                 "停止提醒");
-        // 兜底：普通提醒继续发（非超级岛设备 / 系统拒收协议时仍有通知）
-        if (!IslandHelper.isSupported()) {
+        // 兜底：未授权 Shizuku 时额外补一条普通提醒（协议通知可能被系统拦截不上岛）
+        if (IslandHelper.isSupported() && !IslandHelper.isBypassAvailable()) {
             alertPlain(title, text);
         }
         scheduleIslandDismiss();
