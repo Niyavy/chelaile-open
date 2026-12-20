@@ -9,6 +9,7 @@ import android.os.Looper;
 import org.chelaileopen.app.core.Api;
 import org.chelaileopen.app.core.Models;
 import org.chelaileopen.app.data.HistoryStore;
+import org.chelaileopen.app.service.IslandBypass;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -62,6 +63,8 @@ public class App extends Application {
         main = new Handler(Looper.getMainLooper());
         io = Executors.newFixedThreadPool(3);
         history = new HistoryStore(this);
+        // Shizuku 初始化：必须在 Application 里接上，后台广播/服务冷启动也能用
+        IslandBypass.init(this);
 
         String userId = prefs.getString("userId", null);
         if (userId == null) {
