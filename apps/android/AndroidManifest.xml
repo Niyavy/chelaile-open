@@ -36,5 +36,15 @@
             android:name=".service.ReminderService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <!-- 超级岛「停止提醒」按钮与 2 分钟自动收起 -->
+        <receiver
+            android:name=".service.ReminderService$StopReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.chelaileopen.app.action.REMIND_STOP" />
+                <action android:name="org.chelaileopen.app.action.ISLAND_DISMISS" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>
