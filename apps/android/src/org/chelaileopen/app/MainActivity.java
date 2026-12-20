@@ -66,10 +66,10 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 30) {
             // API 30+：edge-to-edge + 透明系统栏 + 亮色图标控制
             w.setDecorFitsSystemWindows(false);
-            // 必须在 DecorView 创建后（setContentView / post 之后）再取 insets controller：
-            // PhoneWindow.getInsetsController() 在 DecorView 为 null 时抛 NPE，
-            // 之前在 onCreate 里直接调用导致启动即闪退。
-            int appear = light
+            // 注意：这里不能同步调 w.getInsetsController()。此时 DecorView 还没创建，
+            // PhoneWindow.getInsetsController() 会因 mDecor == null 抛 NPE，导致启动即闪退。
+            // 改为 setContentView 之后再通过 post 设置亮色图标。
+            final int appear = light
                     ? WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
                     : 0;
             w.setStatusBarColor(Color.TRANSPARENT);
@@ -78,8 +78,7 @@ public class MainActivity extends Activity {
                 try {
                     WindowInsetsController c = w.getInsetsController();
                     if (c != null) {
-                        c.setSystemBarsAppearance(appear,
-                                WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS);
+                        c.setSystemBarsAppearance(appear, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS);
                     }
                 } catch (Throwable ignored) {
                 }
@@ -147,77 +146,97 @@ public class MainActivity extends Activity {
             label.setGravity(Gravity.CENTER);
             item.addView(icon);
             item.addView(label);
-            final int idx = i;
-            item.setOnClickListener(v -> {
-                stack.clear();
-                currentTab = idx;
-                switchTab(idx);
-            });
-            LinearLayout.LayoutParams itemLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            itemLp.topMargin = Ui.dp(this, 4);
-            itemLp.bottomMargin = Ui.dp(this, 4);
-            nav.addView(item, itemLp);
+            final int index = i;
+            item.setOnClickListener(v -> switchTab(index));
             tabViews[i] = label;
+            item.setTag(icon);
+            nav.addView(item, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
         root.addView(nav, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         setContentView(root);
     }
 
-    private void switchTab(int index) {
-        currentTab = index;
-        for (int i = 0; i < tabViews.length; i++) {
-            tabViews[i].setTextColor(i == index ? Ui.ACCENT : Ui.MUTED);
-        }
-        Screen screen;
+    private Screen createTab(int index) {
         switch (index) {
             case 1:
-                screen = new SearchScreen(this);
-                break;
+                return new SearchScreen(this);
             case 2:
-                screen = new FavoritesScreen(this);
-                break;
+                return new FavoritesScreen(this);
             case 3:
-                screen = new SettingsScreen(this);
-                break;
+                return new SettingsScreen(this);
             default:
-                screen = new NearbyScreen(this);
-                break;
+                return new NearbyScreen(this);
         }
-        push(screen);
+    }
+
+    public void switchTab(int index) {
+        if (!stack.isEmpty()) stack.get(stack.size() - 1).onPause();
+        stack.clear();
+        currentTab = index;
+        stack.add(createTab(index));
+        render();
     }
 
     public void push(Screen screen) {
+        if (!stack.isEmpty()) stack.get(stack.size() - 1).onPause();
         stack.add(screen);
         render();
+        content.setAlpha(0f);
+        content.animate().alpha(1f).setDuration(140).start();
     }
 
     public void pop() {
-        if (stack.size() <= 1) return;
-        Screen removed = stack.remove(stack.size() - 1);
-        removed.onDestroy();
-        render();
+        if (!stack.isEmpty() && stack.get(stack.size() - 1).onBackPressed()) return;
+        if (stack.size() > 1) {
+            stack.remove(stack.size() - 1).onPause();
+            render();
+        } else if (currentTab != 0) {
+            switchTab(0);
+        }
     }
 
     private void render() {
         Screen top = stack.get(stack.size() - 1);
-        titleView.setText(top.title());
-        backView.setVisibility(stack.size() > 1 ? View.VISIBLE : View.INVISIBLE);
         content.removeAllViews();
-        content.addView(top.view(), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        content.addView(top.getView(), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        titleView.setText(top.title());
+        boolean canBack = stack.size() > 1;
+        backView.setVisibility(canBack ? View.VISIBLE : View.INVISIBLE);
+        for (int i = 0; i < 4; i++) {
+            boolean active = i == currentTab && stack.size() == 1;
+            tabViews[i].setTextColor(active ? Ui.ACCENT : Ui.MUTED);
+            ((TextView) nav.getChildAt(i).getTag()).setTextColor(active ? Ui.ACCENT : Ui.MUTED);
+        }
         top.onResume();
     }
 
     @Override
-    public void onBackPressed() {
-        if (stack.size() > 1) {
-            pop();
-        } else {
-            super.onBackPressed();
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        LocationHelper.onPermissionResult(this, requestCode, grantResults);
+        if (!stack.isEmpty()) {
+            stack.get(stack.size() - 1).onRequestPermissionsResult(requestCode, permissions, grantResults);
         }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (!stack.isEmpty() && stack.get(stack.size() - 1).onBackPressed()) return;
+        if (stack.size() > 1) {
+            stack.remove(stack.size() - 1).onPause();
+            render();
+            return;
+        }
+        if (currentTab != 0) {
+            switchTab(0);
+            return;
+        }
+        super.onBackPressed();
     }
 
     public void toast(String msg) {
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
     }
+
 }
