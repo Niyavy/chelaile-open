@@ -6,6 +6,7 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.drawable.Icon;
 import android.os.Build;
 import android.os.Bundle;
@@ -27,8 +28,8 @@ import java.util.concurrent.atomic.AtomicLong;
  *   miui.focus.pics   → 图标 Bundle
  * 系统识别后就会把这条通知显示成超级岛 / 焦点通知。
  *
- * Shizuku 只是可选增强（见 IslandBypass）：有就临时断 XMSF 网络再发，
- * 没有就直接 notify；能否上岛取决于系统是否接受这份协议 JSON。
+ * Shizuku 是可选的必要条件增强（见 IslandBypass）：发前临时断 XMSF 网络再发，
+ * 与 Nexio 的 withShizukuBypass 等价；没有授权时直接 notify。
  */
 public final class IslandHelper {
     private IslandHelper() {
@@ -39,7 +40,7 @@ public final class IslandHelper {
     public static final int ID_ARRIVAL = 1010;
     public static final int ID_TEST = 5000;
 
-    /** 官方必选：运营场景标识。自定义值，不占用课程类应用的 course_reminder */
+    /** 运营场景标识（官方字段 business）。自定义值，不占用课程类应用的 course_reminder */
     static final String BUSINESS_TAG = "bus_arrival";
 
     /** 保证多次更新不乱序 */
@@ -47,6 +48,9 @@ public final class IslandHelper {
 
     public static final String ACTION_STOP = "org.chelaileopen.app.action.REMIND_STOP";
     public static final String ACTION_DISMISS = "org.chelaileopen.app.action.ISLAND_DISMISS";
+
+    private static final String PREFS = "chelaile";
+    private static final String KEY_BYPASS = "island_bypass";
 
     /** 停止提醒的 PendingIntent：用 getBroadcast + ReminderService 的静态接收器 */
     public static PendingIntent stopPendingIntent(Context ctx) {
@@ -73,6 +77,7 @@ public final class IslandHelper {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
+        if (nm.getNotificationChannel(CHANNEL_ID) != null) return;
         NotificationChannel ch = new NotificationChannel(CHANNEL_ID, "到站提醒（超级岛）", NotificationManager.IMPORTANCE_HIGH);
         ch.setDescription("车辆即将到站时以超级岛 / 焦点通知展示");
         ch.enableVibration(true);
@@ -81,8 +86,31 @@ public final class IslandHelper {
             ch.setBypassDnd(true);
         } catch (Exception ignored) {
         }
-        // 已存在时不覆盖（用户可能改过重要性）
-        if (nm.getNotificationChannel(CHANNEL_ID) == null) nm.createNotificationChannel(ch);
+        nm.createNotificationChannel(ch);
+    }
+
+    /** Shizuku 增强状态文字（设置页用） */
+    public static String bypassStatusText() {
+        int st = IslandBypass.state();
+        if (st == IslandBypass.STATE_AUTHORIZED) return "已授权";
+        if (st == IslandBypass.STATE_RUNNING) return "在运行，未授权";
+        return "未安装或未启动";
+    }
+
+    public static boolean isBypassAvailable() {
+        return IslandBypass.isAvailable();
+    }
+
+    public static boolean isBypassEnabled(Context ctx) {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_BYPASS, true);
+    }
+
+    public static void setBypassEnabled(Context ctx, boolean enabled) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_BYPASS, enabled).apply();
+    }
+
+    public static void requestBypassPermission(android.app.Activity activity) {
+        IslandBypass.requestPermission(activity, null);
     }
 
     /**
@@ -107,6 +135,8 @@ public final class IslandHelper {
     ) {
         ensureChannel(ctx);
         boolean supported = isSupported();
+        IslandLog.d("notifyArrival id=" + notificationId + " supported=" + supported
+                + " shizuku=" + IslandBypass.state() + " bypassEnabled=" + isBypassEnabled(ctx));
 
         Intent open = new Intent(ctx, MainActivity.class);
         open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -295,10 +325,14 @@ public final class IslandHelper {
         }
     }
 
-    /** 发通知：有 Shizuku 就临时断 XMSF 网络再发（Nexio 的 bypass），否则直接 notify */
+    /**
+     * 发通知：有 Shizuku 授权就临时断 XMSF 网络再发（Nexio 的 withShizukuBypass），否则直接 notify。
+     * 关闭 bypass（prefs: island_bypass=false）时总是直接发，方便对比测试。
+     */
     private static void send(Context ctx, int id, Notification n) {
-        if (IslandBypass.isAvailable()) {
+        if (isBypassEnabled(ctx) && IslandBypass.isAvailable()) {
             boolean ok = IslandBypass.toggleXmsf(ctx, false);
+            IslandLog.d("send id=" + id + " xmsfOff=" + ok);
             if (ok) {
                 try {
                     direct(ctx, id, n);
@@ -307,7 +341,8 @@ public final class IslandHelper {
                     } catch (InterruptedException ignored) {
                     }
                 } finally {
-                    IslandBypass.toggleXmsf(ctx, true);
+                    boolean restored = IslandBypass.toggleXmsf(ctx, true);
+                    IslandLog.d("send id=" + id + " xmsfRestore=" + restored);
                 }
                 return;
             }
