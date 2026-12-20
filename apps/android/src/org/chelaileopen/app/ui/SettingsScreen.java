@@ -120,7 +120,7 @@ public class SettingsScreen extends Screen {
         islandCard.addView(islandValue, ilp);
 
         final TextView bypassValue = Ui.text(host,
-                "Shizuku " + IslandHelper.bypassStatusText()
+                "增强通道：" + IslandHelper.bypassStatusText()
                         + " · 增强" + (IslandHelper.isBypassEnabled(host) ? "已开启" : "已关闭"),
                 12, Ui.MUTED, false);
         LinearLayout.LayoutParams bvl = Ui.matchWrap();
@@ -138,22 +138,17 @@ public class SettingsScreen extends Screen {
             }
             IslandHelper.sendTestNotification(host);
             if (IslandHelper.isSupported() && !IslandHelper.isBypassAvailable()) {
-                toast("已发送（Shizuku 未授权，可能只显示为普通通知）");
+                toast("已发送（无可用增强通道，可能只显示为普通通知）");
             } else {
                 toast("已发送测试超级岛（约 70 秒后到站）");
             }
         });
-        TextView islandAuth = Ui.button(host, "授权 Shizuku", Ui.SURFACE2, Ui.TEXT, v -> {
-            if (IslandBypass.rootAvailable()) {
-                toast("已使用 Root 通道，无需 Shizuku 授权");
-                return;
-            }
-            if (IslandBypass.state() == IslandBypass.STATE_UNSUPPORTED) {
-                toast("请先安装并启动 Shizuku");
-                return;
-            }
-            IslandHelper.requestBypassPermission(host);
-            toast("已发起 Shizuku 授权请求");
+        TextView islandAuth = Ui.button(host, "检测增强通道", Ui.SURFACE2, Ui.TEXT, v -> {
+            // 清掉 rootAvailable 缓存后重新探测，不需要重建页面
+            IslandBypass.resetProbe();
+            bypassValue.setText("增强通道：" + IslandHelper.bypassStatusText()
+                    + " · 增强" + (IslandHelper.isBypassEnabled(host) ? "已开启" : "已关闭"));
+            toast("增强通道：" + IslandHelper.bypassStatusText());
         });
         LinearLayout.LayoutParams il1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         il1.rightMargin = Ui.dp(host, 8);
@@ -162,7 +157,7 @@ public class SettingsScreen extends Screen {
         islandCard.addView(islandRow);
 
         final TextView bypassToggle = Ui.button(host,
-                IslandHelper.isBypassEnabled(host) ? "关闭 Shizuku 增强" : "开启 Shizuku 增强",
+                IslandHelper.isBypassEnabled(host) ? "关闭超级岛增强" : "开启超级岛增强",
                 Ui.SURFACE2, Ui.MUTED, v -> {
                     IslandHelper.setBypassEnabled(host, !IslandHelper.isBypassEnabled(host));
                     host.recreate();
@@ -176,7 +171,7 @@ public class SettingsScreen extends Screen {
 
         LinearLayout about = Ui.card(host);
         about.addView(Ui.text(host, "关于", 15, Ui.TEXT, true));
-        TextView body = Ui.text(host, "车来了 Open 0.6.1\n"
+        TextView body = Ui.text(host, "车来了 Open 0.7.0\n"
                 + "一个开源的公交到站客户端，复刻自车来了 Android 版 7.6.8 的公开 H5 接口。\n\n"
                 + "· 数据来源：web.chelaile.net.cn 的公开接口，版权归原公司所有\n"
                 + "· 本项目仅用于学习与研究，不与官方关联，请勿商用\n"
@@ -187,7 +182,7 @@ public class SettingsScreen extends Screen {
         about.addView(body, blp);
         root.addView(about);
 
-        TextView version = Ui.text(host, "version 0.6.1 · build 9", 11, Ui.FAINT, false);
+        TextView version = Ui.text(host, "version 0.7.0 · build 10", 11, Ui.FAINT, false);
         version.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams vlp = Ui.matchWrap();
         vlp.topMargin = Ui.dp(host, 16);
