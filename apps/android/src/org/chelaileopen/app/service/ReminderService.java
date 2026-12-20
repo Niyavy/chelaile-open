@@ -5,6 +5,8 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
@@ -16,6 +18,8 @@ import org.chelaileopen.app.R;
 import org.chelaileopen.app.core.Api;
 import org.chelaileopen.app.core.Models;
 
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.Locale;
 
 /**
@@ -78,7 +82,7 @@ public class ReminderService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
-        if (ACTION_STOP.equals(intent.getAction())) {
+        if (ACTION_STOP.equals(intent.getAction()) || IslandHelper.ACTION_STOP.equals(intent.getAction())) {
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -173,21 +177,48 @@ public class ReminderService extends Service {
                             + (alight ? "，请准备下车" : "")
                             + (bus.distanceToSc > 0 ? String.format(Locale.US, "，约 %.0f 米", bus.distanceToSc) : "");
                 }
-                alert(text);
+                alert(text, bus, left);
                 return true;
             }
         }
         return false;
     }
 
-    private void alert(String text) {
+    private void alert(String text, Models.Bus bus, int left) {
+        boolean alight = KIND_ALIGHT.equals(kind);
+        String title = lineName + (alight ? " 下车提醒" : " 到站提醒");
+        // 超级岛到站提醒：倒计时目标 = 现在 + 按站数/距离估的到站时间
+        long when = System.currentTimeMillis() + (left > 0 ? left * 120_000L : 60_000L);
+        String clock = new SimpleDateFormat("HH:mm", Locale.ROOT).format(new Date(when));
+        String right = left > 0 ? "还有 " + left + " 站" : "即将到站";
+        String hintTitle = left > 0 ? left + " 站后到站" : "车辆已到站";
+        String hintContent = "预计 " + clock;
+        String hintSub = stationName + (alight ? " · 准备下车" : " · 准备上车");
+        String hintSub2 = "约 " + (left > 0 ? left * 2 : 1) + " 分钟";
+        // 超级岛卡片只挂 2 分钟，到点自动由系统收起（islandTimeout=120 由下面的定时器清理）
+        IslandHelper.notifyArrival(this, IslandHelper.ID_ARRIVAL,
+                title, text,
+                lineName, right,
+                hintTitle, hintContent,
+                hintSub, hintSub2,
+                when,
+                "停止提醒");
+        // 兜底：普通提醒继续发（非超级岛设备 / 系统拒收协议时仍有通知）
+        if (!IslandHelper.isSupported()) {
+            alertPlain(title, text);
+        }
+        scheduleIslandDismiss();
+        stopSelf();
+    }
+
+    private void alertPlain(String title, String text) {
         Intent open = new Intent(this, MainActivity.class);
         PendingIntent pi = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, CHANNEL_ALERT)
                 : new Notification.Builder(this);
         b.setSmallIcon(R.drawable.ic_stat_bus)
-                .setContentTitle(lineName + (KIND_ALIGHT.equals(kind) ? " 下车提醒" : " 到站提醒"))
+                .setContentTitle(title)
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setContentIntent(pi)
@@ -195,7 +226,37 @@ public class ReminderService extends Service {
                 .setDefaults(Notification.DEFAULT_ALL);
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (nm != null) nm.notify(ALERT_ID, b.build());
-        stopSelf();
+    }
+
+    private void scheduleIslandDismiss() {
+        // 2 分钟后自动收起超级岛，避免残留在岛上
+        try {
+            android.app.AlarmManager am = (android.app.AlarmManager) getSystemService(ALARM_SERVICE);
+            if (am == null) return;
+            Intent i = new Intent(this, StopReceiver.class);
+            i.setAction(IslandHelper.ACTION_DISMISS);
+            PendingIntent pi = PendingIntent.getBroadcast(this, 77, i,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            am.set(android.app.AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + 120_000L, pi);
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** 超级岛「停止提醒」按钮与定时收起共用 */
+    public static class StopReceiver extends BroadcastReceiver {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            String action = intent == null ? null : intent.getAction();
+            if (IslandHelper.ACTION_DISMISS.equals(action)) {
+                IslandHelper.cancel(context, IslandHelper.ID_ARRIVAL);
+                IslandHelper.cancel(context, IslandHelper.ID_TEST);
+                return;
+            }
+            // 停止提醒：取消通知 + 停服务
+            IslandHelper.cancel(context, IslandHelper.ID_ARRIVAL);
+            IslandHelper.cancel(context, IslandHelper.ID_TEST);
+            context.stopService(new Intent(context, ReminderService.class));
+        }
     }
 
     @Override
@@ -209,4 +270,5 @@ public class ReminderService extends Service {
     public IBinder onBind(Intent intent) {
         return null;
     }
+
 }
