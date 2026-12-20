@@ -15,9 +15,6 @@ import org.chelaileopen.app.MainActivity;
 import org.chelaileopen.app.R;
 import org.json.JSONObject;
 
-import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.Locale;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -119,7 +116,7 @@ public final class IslandHelper {
     /**
      * 发送一条超级岛到站提醒（同步）。无 Root 且无 Shizuku 时等价于普通 notify。
      *
-     * @param whenMillis 倒计时目标时刻（毫秒时间戳）；<=0 表示不显示倒计时
+     * @param whenMillis 倒计时目标时刻（毫秒时间戳）；<=0 表示不显示倒计时（到站提醒不做假倒计时）
      * @param actionTitle 展开态动作按钮文案（如「停止提醒」），null 则不显示按钮
      */
     public static void notifyArrival(
@@ -204,6 +201,10 @@ public final class IslandHelper {
             v2.put("protocol", 1);
             // 倒计时态允许弹悬浮窗；一次性提醒不反复弹
             v2.put("enableFloat", counting);
+            if (!counting) {
+                // 已到站态：不弹悬浮窗，只走岛
+                v2.put("islandFirstFloat", true);
+            }
             v2.put("updatable", true);
             v2.put("outEffectSrc", "");
             v2.put("reopen", "reopen");
@@ -274,7 +275,8 @@ public final class IslandHelper {
 
             JSONObject island = new JSONObject();
             island.put("islandProperty", 1);
-            island.put("islandTimeout", 600);
+            // 到站提醒是一次性事件：岛挂 120 秒，与 ReminderService.scheduleIslandDismiss 对齐
+            island.put("islandTimeout", 120);
 
             JSONObject big = new JSONObject();
             big.put("templateNo", 2);
@@ -366,20 +368,18 @@ public final class IslandHelper {
         if (nm != null) nm.cancel(id);
     }
 
-    /** 测试入口：发一条 70 秒后“到站”的超级岛，验证系统是否接受 */
+    /** 测试入口：发一条与真实提醒同构的超级岛（静态文案，不做假倒计时） */
     public static void sendTestNotification(Context ctx) {
-        long target = System.currentTimeMillis() + 70_000L;
-        String time = new SimpleDateFormat("HH:mm", Locale.ROOT).format(new Date(target));
         notifyArrival(ctx, ID_TEST,
                 "测试线路 到站提醒",
-                "还有 3 站 · 预计 " + time + " 到站",
+                "还有 3 站到「测试站点」",
                 "测试线路",
                 "还有 3 站",
                 "3 站后到站",
-                "预计 " + time,
-                "测试站点",
+                "距站约 500 米",
+                "测试站点 · 准备上车",
                 "超级岛协议测试",
-                target,
+                0L,
                 "停止提醒");
     }
 }
