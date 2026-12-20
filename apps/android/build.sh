@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#! /usr/bin/env bash
 # 手动打包脚本：不依赖 Gradle/AGP，只用 Android SDK 的 aapt2 / javac / d8 / zipalign / apksigner。
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -15,8 +15,8 @@ if [ ! -f "$PLATFORM" ]; then
   PLATFORM="$(ls -d "$SDK"/platforms/android-*/android.jar 2>/dev/null | sort -V | tail -1)"
 fi
 OUT="build"
-VERSION_NAME="0.5.0"
-VERSION_CODE="7"
+VERSION_NAME="0.6.0"
+VERSION_CODE="8"
 
 if [ ! -x "$BT/aapt2" ]; then
   echo "找不到 Android SDK：$SDK（需要 build-tools 与 platforms;android-34）" >&2
